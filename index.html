@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BI Platform for SMEs — Survey | استبيان منصة ذكاء الأعمال</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!--
+=====================================================================
+  ربط الاستبيان بـ Google Sheets — عشان إجابات كل الناس توصلك
+=====================================================================
+  1) افتح Google Sheet جديد  ←  Extensions  ←  Apps Script
+  2) امسح الكود الموجود والصق الكود ده واعمل Save:
+
+  function doPost(e) {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    var d = JSON.parse(e.postData.contents);
+    var headers = sh.getLastRow() === 0 ? [] : sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0];
+    Object.keys(d).forEach(function(k){ if (headers.indexOf(k) === -1) headers.push(k); });
+    sh.getRange(1,1,1,headers.length).setValues([headers]);
+    sh.appendRow(headers.map(function(h){ return d[h] === undefined ? '' : d[h]; }));
+    return ContentService.createTextOutput('ok');
+  }
+
+  // التحقق من كود المشارك (بيستخدمه استبيان ما بعد الاستخدام)
+  function doGet(e) {
+    var out = { pre:false, post:false };
+    var id = String((e.parameter && e.parameter.id) || '').trim().toUpperCase();
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    if (id && sh.getLastRow() > 1) {
+      var data = sh.getDataRange().getValues();
+      var iId = data[0].indexOf('ID'), iPh = data[0].indexOf('Phase');
+      for (var r = 1; r < data.length; r++) {
+        if (String(data[r][iId]).trim().toUpperCase() === id) {
+          if (data[r][iPh] === 'Before') out.pre = true;
+          if (data[r][iPh] === 'After')  out.post = true;
+        }
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  3) Deploy ← New deployment ← اختار النوع Web app
+     Execute as: Me   |   Who has access: Anyone   ← Deploy ← Authorize
+  4) انسخ رابط الـ Web app (بيخلص بـ /exec) وحطه في SHEET_ENDPOINT تحت.
+  كل إجابة هتنزل صف في الشيت، وعمود Phase بيفرّق بين Before و After.
+=====================================================================
+-->
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+    --brand:#2563eb; --brand-2:#7c3aed; --brand-soft:#eef2ff; --ok:#16a34a; --warn:#dc2626;
+    --pre:#0ea5e9; --post:#8b5cf6; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:"Cairo",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+  /* language switching */
+  body.lang-ar [data-en]{display:none!important}
+  body.lang-en [data-ar]{display:none!important}
+  .topbar{position:absolute;top:14px;inset-inline-end:16px;z-index:5}
+  .lang-switch{display:inline-flex;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
+  .lang-switch button{font:inherit;font-size:13px;font-weight:700;border:0;background:transparent;color:#fff;padding:5px 14px;border-radius:999px;cursor:pointer}
+  .lang-switch button.on{background:#fff;color:#1e3a8a}
+  .hero{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 50%,#7c3aed 100%);color:#fff;padding:54px 20px 80px;text-align:center;position:relative;overflow:hidden}
+  .hero:after{content:"";position:absolute;inset:auto -10% -60px -10%;height:120px;background:var(--bg);border-radius:50% 50% 0 0}
+  .hero .tag{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:4px 14px;border-radius:999px;font-size:13px}
+  .hero h1{margin:14px 0 4px;font-size:clamp(22px,4vw,34px);font-weight:800}
+  .hero p{margin:0;opacity:.9;font-size:15px}
+  .wrap{max-width:860px;margin:-56px auto 40px;padding:0 16px;position:relative;z-index:2}
+  .progress{background:var(--card);border-radius:var(--radius);padding:14px 18px;box-shadow:0 6px 24px rgba(15,23,42,.06);margin-bottom:16px;display:none}
+  .progress .row{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
+  .bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand-2));transition:width .35s}
+  .card{background:var(--card);border-radius:var(--radius);padding:26px;box-shadow:0 6px 24px rgba(15,23,42,.06);margin-bottom:16px}
+  .step{display:none;animation:fade .3s ease}
+  .step.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  h2{margin:0 0 6px;font-size:22px}
+  .sec-badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 12px;border-radius:99px;margin-bottom:10px}
+  .sec-badge.pre{background:#e0f2fe;color:#0369a1}
+  .sec-badge.post{background:#ede9fe;color:#6d28d9}
+  .sec-badge.gen{background:#f1f5f9;color:#334155}
+  .note{background:var(--brand-soft);border-inline-start:4px solid var(--brand);padding:12px 14px;border-radius:10px;font-size:14px;margin:14px 0}
+  .q{padding:16px 0;border-top:1px solid var(--line)}
+  .q:first-of-type{border-top:0}
+  .q .t{display:block;font-weight:700;margin-bottom:10px}
+  .q .code{display:inline-block;font-size:11px;font-weight:800;background:#f1f5f9;color:#475569;padding:1px 8px;border-radius:6px;margin-inline-end:8px;direction:ltr}
+  .q.err{background:#fef2f2;border-radius:10px;padding-inline:10px}
+  .q.err .msg{display:block}
+  .msg{display:none;color:var(--warn);font-size:12.5px;margin-top:6px}
+  input[type=text],input[type=number],textarea,select{width:100%;font:inherit;padding:11px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none;transition:border .2s}
+  input:focus,textarea:focus,select:focus{border-color:var(--brand)}
+  input:disabled,select:disabled{background:#f8fafc;color:#94a3b8}
+  textarea{min-height:110px;resize:vertical}
+  .opts{display:flex;flex-wrap:wrap;gap:8px}
+  .opt{position:relative}
+  .opt input{position:absolute;opacity:0;pointer-events:none}
+  .opt > span{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;font-size:14px;font-weight:600;background:#fff;transition:all .15s;user-select:none}
+  .opt > span:hover{border-color:#93c5fd}
+  .opt input:checked + span{border-color:var(--brand);background:var(--brand-soft);color:#1e40af}
+  .opt input:focus-visible + span{outline:2px solid var(--brand);outline-offset:2px}
+  .inline{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .inline input[type=text],.inline input[type=number],.inline select{flex:1;min-width:180px}
+  .chk{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .chk input{width:17px;height:17px;accent-color:var(--brand)}
+  .scale-legend{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:11.5px;text-align:center;color:var(--muted);margin:10px 0 4px;direction:ltr}
+  .scale-legend b{display:block;color:var(--ink);font-size:14px}
+  .group-title{margin:22px 0 4px;font-size:16px;font-weight:800;color:#1e3a8a;display:flex;align-items:center;gap:8px}
+  .group-title:before{content:"";width:6px;height:20px;border-radius:4px;background:linear-gradient(var(--brand),var(--brand-2))}
+  .lik{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;direction:ltr}
+  .lik .opt > span{width:100%;justify-content:center;flex-direction:column;gap:0;padding:8px 2px;line-height:1.25;text-align:center}
+  .lik .opt > span b{font-size:16px}
+  .lik .opt > span em{font-style:normal;font-size:10.5px;color:var(--muted);font-weight:600}
+  .lik .opt input:checked + span em{color:#1e40af}
+  .lik .opt.na input:checked + span{border-color:#64748b;background:#f1f5f9;color:#334155}
+  .actions{display:flex;justify-content:space-between;gap:10px;margin-top:22px}
+  .btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 26px;cursor:pointer;transition:transform .1s,box-shadow .2s,opacity .2s}
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.3)}
+  .btn.ghost{background:#f1f5f9;color:#334155}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .choice-big{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  .choice-big .opt > span{width:100%;flex-direction:column;padding:22px 14px;border-radius:16px;text-align:center;font-size:16px;gap:6px}
+  .choice-big .opt > span .ico{font-size:30px}
+  .choice-big .opt > span small{font-size:12px;color:var(--muted)}
+  .choice-big .opt.pre input:checked + span{border-color:var(--pre);background:#f0f9ff;color:#075985}
+  .choice-big .opt.post input:checked + span{border-color:var(--post);background:#f5f3ff;color:#5b21b6}
+  .center{text-align:center}
+  .codebox{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;background:linear-gradient(135deg,#eff6ff,#f5f3ff);border:2px dashed #a5b4fc;border-radius:14px;padding:14px 16px;margin:10px 0}
+  .codebox .val{font-family:ui-monospace,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:3px;color:#1e3a8a;direction:ltr}
+  .codebox .btn{padding:8px 16px;font-size:13px}
+  .code-chip{display:inline-block;background:#eef2ff;color:#1e40af;font-weight:800;font-family:ui-monospace,Consolas,monospace;padding:0 8px;border-radius:6px;direction:ltr;margin-inline-start:6px}
+  .id-err{display:none;background:#fef2f2;color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px;margin-top:10px}
+  .done-ico{width:78px;height:78px;border-radius:50%;background:#dcfce7;color:var(--ok);display:grid;place-items:center;font-size:40px;margin:6px auto 12px}
+  .stop-ico{background:#fee2e2;color:var(--warn)}
+  footer{text-align:center;font-size:12px;color:var(--muted);padding:10px 0 30px}
+  footer a{color:var(--muted)}
+  .admin table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+  .admin th,.admin td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+  .admin th{background:#f8fafc}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+  .stat{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:26px}
+  .admin .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100px);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;transition:transform .3s;z-index:9}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+  @media (max-width:560px){
+    .card{padding:18px}
+    .lik{gap:4px}
+    .lik .opt > span em{font-size:9px}
+    .scale-legend{display:none}
+    .choice-big{grid-template-columns:1fr}
+    .stats{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body class="lang-ar">
+
+<header class="hero">
+  <div class="topbar">
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" data-lang="ar" class="on">عربي</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </div>
+  <span class="tag"><span data-ar>مشروع تخرج · الجامعة المصرية للتعلم الإلكتروني — أسوان</span><span data-en>Graduation Research · Egyptian E-Learning University — Aswan</span></span>
+  <h1><span data-ar>استبيان منصة ذكاء الأعمال للشركات الصغيرة والمتوسطة</span><span data-en>BI Platform for SMEs — Research Questionnaire</span></h1>
+  <p><span data-ar>لوحات المعلومات ومؤشرات الأداء وتحليل الأداء ودورها في دعم اتخاذ القرار الاستراتيجي</span><span data-en>Dashboards, KPIs and Performance Analysis supporting strategic decision-making</span></p>
+</header>
+
+<main class="wrap">
+  <div class="progress" id="progress">
+    <div class="row"><span id="progLabel">—</span><span id="progPct">0%</span></div>
+    <div class="bar"><i id="progBar"></i></div>
+  </div>
+  <form id="survey" novalidate autocomplete="off"><div id="steps"></div></form>
+</main>
+
+<footer>
+  BI Platform for SMEs © 2026/2027 · <a href="#" id="openAdmin"><span data-ar>للباحث فقط</span><span data-en>Researcher only</span></a>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =================================================================
+   الإعدادات
+   ================================================================= */
+const SHEET_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwxrQ1eR6RwocBlXz71lXe4APbDqv5uk9xolKp7ohCJqlv-pR3DbF3Ytjn0BP4T3ewxVw/exec';           // ← رابط Google Apps Script Web App (شوف الشرح في أول الملف)
+const WEBSITE_URL    = 'https://bi-eco-system.vercel.app/';   // رابط المنصة اللي بيجربها المشارك
+const STORAGE_KEY    = 'bi_sme_survey_responses_v1';
+const ADMIN_PIN      = '2026';       // كود فتح لوحة الباحث
+
+/* اللغة */
+let LANG = (()=>{ try{ return localStorage.getItem('bi_sme_lang')||'ar'; }catch(e){ return 'ar'; } })();
+const T = (ar,en) => `<span data-ar>${ar}</span><span data-en>${en}</span>`;
+const tr = (ar,en) => LANG==='en' ? en : ar;
+function setLang(l){
+  LANG = l;
+  document.body.classList.toggle('lang-ar', l==='ar');
+  document.body.classList.toggle('lang-en', l==='en');
+  document.documentElement.lang = l; document.documentElement.dir = l==='ar'?'rtl':'ltr';
+  document.querySelectorAll('[data-lang]').forEach(b=>b.classList.toggle('on', b.dataset.lang===l));
+  document.querySelectorAll('[data-ph-ar]').forEach(i=>i.placeholder = l==='ar'?i.dataset.phAr:i.dataset.phEn);
+  document.querySelectorAll('option[data-o-ar]').forEach(o=>o.textContent = l==='ar'?o.dataset.oAr:o.dataset.oEn);
+  try{ localStorage.setItem('bi_sme_lang', l); }catch(e){}
+  if (typeof current!=='undefined') updateProgress();
+}
+
+/* =================================================================
+   بنود الاستبيان (نفس الأكواد والترتيب في ملف الـ PDF)
+   ================================================================= */
+const LIKERT = [
+  {v:'1', ar:'لا أوافق بشدة', en:'Strongly disagree'},
+  {v:'2', ar:'لا أوافق',     en:'Disagree'},
+  {v:'3', ar:'محايد',        en:'Neutral'},
+  {v:'4', ar:'أوافق',        en:'Agree'},
+  {v:'5', ar:'أوافق بشدة',   en:'Strongly agree'},
+  {v:'NA',ar:'لا أستطيع التقييم', en:'Cannot evaluate'}
+];
+const SCALES = {
+  DV: {ar:'لوحات المعلومات (DV)', en:'BI Dashboards (DV)', items:[
+    ['DV1','أستطيع فهم بيانات الأعمال بسهولة من خلال التقارير والرسوم المتاحة.','I can easily understand business data through available reports and visualizations.'],
+    ['DV2','أستطيع الوصول بسرعة إلى معلومات الأعمال التي أحتاجها.','I can quickly access the business information I need.'],
+    ['DV3','تُعرض بيانات الأعمال بصورة واضحة ومنظمة.','Business data is presented in a clear and organized manner.'],
+    ['DV4','أستطيع استكشاف بيانات الأعمال بسهولة من زوايا مختلفة.','I can easily explore business data from different perspectives.']]},
+  KPI:{ar:'مؤشرات الأداء الرئيسية (KPI)', en:'Key Performance Indicators (KPI)', items:[
+    ['KPI1','أستطيع متابعة مؤشرات الأداء الرئيسية بسهولة.','I can easily monitor key business performance indicators.'],
+    ['KPI2','أستطيع تحديد مؤشرات الأداء المرتبطة بأهداف العمل.','I can identify KPIs relevant to business objectives.'],
+    ['KPI3','أستطيع مقارنة الأداء الفعلي بالأهداف المحددة.','I can compare actual performance with business targets.'],
+    ['KPI4','أستطيع الحصول على مؤشرات أداء محدّثة عند الحاجة.','I can obtain updated performance indicators when needed.']]},
+  PA: {ar:'تحليل الأداء (PA)', en:'Performance Analysis (PA)', items:[
+    ['PA1','أستطيع التعرف بسهولة على اتجاهات أداء الأعمال.','I can easily identify trends in business performance.'],
+    ['PA2','أستطيع مقارنة أداء الأعمال بين الفترات المختلفة.','I can compare business performance across different periods.'],
+    ['PA3','أستطيع تحديد جوانب الأداء القوي والضعيف.','I can identify areas of strong and weak performance.'],
+    ['PA4','أستطيع بحث العوامل المرتبطة بتغيرات أداء الأعمال.','I can investigate the factors associated with changes in business performance.']]},
+  SD: {ar:'فاعلية اتخاذ القرار الاستراتيجي (SDME)', en:'Strategic Decision-Making Effectiveness (SDME)', items:[
+    ['SD1','أستطيع اتخاذ القرارات الاستراتيجية في الوقت المناسب.','I can make strategic decisions in a timely manner.'],
+    ['SD2','أستطيع تقييم البدائل الاستراتيجية المختلفة بفاعلية.','I can effectively evaluate different strategic alternatives.'],
+    ['SD3','أستطيع تحديد الفرص والمخاطر المحتملة للأعمال.','I can identify potential business opportunities and risks.'],
+    ['SD4','أستطيع اتخاذ قرارات استراتيجية تستند إلى معلومات أعمال موثوقة.','I can make strategic decisions based on reliable business information.'],
+    ['SD5','أستطيع اتخاذ قرارات مدروسة بشأن تخصيص موارد الأعمال.','I can make informed decisions about the allocation of business resources.'],
+    ['SD6','أشعر بالثقة في القرارات الاستراتيجية التي أتخذها.','I feel confident in the strategic decisions I make.']]},
+  WE: {ar:'تقييم الموقع (WE)', en:'Website Evaluation (WE)', items:[
+    ['WE1','منصة ذكاء الأعمال سهلة الاستخدام.','The BI platform is easy to use.'],
+    ['WE2','توفر المنصة معلومات تناسب احتياجات أعمالي.','The platform provides information relevant to my business needs.'],
+    ['WE3','توفر المنصة نتائج تحليلية مفيدة.','The platform provides useful analytical results.'],
+    ['WE4','يقدم مساعد الذكاء الاصطناعي إجابات مرتبطة بأسئلتي عن الأعمال.','The AI Agent provides relevant answers to my business questions.'],
+    ['WE5','أستطيع التحقق من المعلومات التي تنتجها المنصة.','I can verify the information generated by the platform.'],
+    ['WE6','يمكن أن أفكر في استخدام المنصة في أنشطة أعمالي.','I would consider using this platform in my business activities.'],
+    ['WE7','بوجهٍ عام، أنا راضٍ عن منصة ذكاء الأعمال.','Overall, I am satisfied with the BI platform.']]}
+};
+const CORE = ['DV','KPI','PA','SD'];
+const allCodes = s => SCALES[s].items.map(i=>i[0]);
+
+/* =================================================================
+   مكونات الواجهة
+   ================================================================= */
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ph = (ar,en) => `data-ph-ar="${ar}" data-ph-en="${en}" placeholder="${ar}"`;
+const opt = (ar,en,v='') => `<option value="${esc(v||en)}" data-o-ar="${ar}" data-o-en="${en}">${ar}</option>`;
+
+const radio = (name,value,ar,en,cls='') => `<label class="opt ${cls}"><input type="radio" name="${name}" value="${esc(value)}"><span>${T(ar,en)}</span></label>`;
+const check = (name,value,ar,en) => `<label class="opt"><input type="checkbox" name="${name}" value="${esc(value)}"><span>${T(ar,en)}</span></label>`;
+function qWrap(code, ar, en, inner, req=true){
+  return `<div class="q" data-q="${code}" ${req?'data-req="1"':''}>
+    <span class="t"><span class="code">${code}</span>${T(ar,en)}</span>${inner}
+    <span class="msg">${T('من فضلك أجب على هذا السؤال','This question is required')}</span></div>`;
+}
+function likertItem(code, ar, en){
+  const opts = LIKERT.map(o=>`<label class="opt ${o.v==='NA'?'na':''}"><input type="radio" name="${code}" value="${o.v}"><span><b>${o.v}</b><em>${T(o.ar,o.en)}</em></span></label>`).join('');
+  return qWrap(code, ar, en, `<div class="lik">${opts}</div>`);
+}
+const legend = () => `<div class="scale-legend">${LIKERT.map(o=>`<div><b>${o.v}</b>${T(o.ar,o.en)}</div>`).join('')}</div>`;
+const likertGroup = key => { const s=SCALES[key]; return `<div class="group-title">${T(s.ar,s.en)}</div>` + s.items.map(i=>likertItem(...i)).join(''); };
+const naNote = T('<b>NA</b> = لا أستطيع التقييم أو لم أستخدم الوظيفة، ولا تعني «محايد».','<b>NA</b> = I cannot evaluate or did not use the function; it does not mean “Neutral”.');
+const instruction = phase => `<div class="note">${phase==='pre'
+  ? T('أجب بناءً على تجربتك باستخدام <b>طريقتك الحالية</b> (Excel، تقارير ورقية، ERP، …) أثناء تنفيذ المهام العملية. اختر إجابة واحدة لكل عبارة. ','Answer based on your experience using <b>your current method</b> (Excel, paper reports, ERP, …) during the practical tasks. Choose one answer per statement. ')
+  : T('أجب بناءً على تجربتك باستخدام <b>منصة ذكاء الأعمال المقترحة</b> أثناء تنفيذ المهام العملية. اختر إجابة واحدة لكل عبارة. ','Answer based on your experience using <b>the proposed BI platform</b> during the practical tasks. Choose one answer per statement. ')}${naNote}</div>`;
+const idField = () => qWrap('ID','كود المشارك (نفس الكود قبل وبعد، مثال: P001)','Participant ID (same code before and after, e.g. P001)',
+  `<input type="text" name="ID" placeholder="P001" maxlength="20" style="direction:ltr;text-align:left">`);
+const navBtns = (nar='التالي',nen='Next', back=true) => `<div class="actions">
+  ${back?`<button type="button" class="btn ghost" data-back>${T('السابق','Back')}</button>`:'<span></span>'}
+  <button type="button" class="btn primary" data-next>${T(nar,nen)}</button></div>`;
+const badge = (cls, ar, en) => `<span class="sec-badge ${cls}">${T(ar,en)}</span>`;
+
+/* =================================================================
+   الصفحات
+   ================================================================= */
+const STEPS = {
+  consent:{label:['الموافقة','Consent'], html:`
+    ${badge('gen','البداية','Start')}
+    <h2>${T('مرحبًا بك 👋','Welcome 👋')}</h2>
+    <p>${T('يهدف هذا الاستبيان إلى قياس أثر استخدام منصة ذكاء الأعمال (BI) على عرض البيانات ومتابعة مؤشرات الأداء وتحليل الأداء وفاعلية اتخاذ القرارات الاستراتيجية في الشركات الصغيرة والمتوسطة. يُجرى الاستبيان مرتين: <b>قبل</b> استخدام المنصة و<b>بعد</b> استخدامها، بنفس كود المشارك.',
+            'This questionnaire measures the effect of using a Business Intelligence (BI) platform on data presentation, KPI monitoring, performance analysis and strategic decision-making effectiveness in SMEs. It is completed twice — <b>before</b> and <b>after</b> using the platform — with the same participant ID.')}</p>
+    <div class="note">${T('المشاركة اختيارية، ولا نطلب اسم الشركة أو اسم المشارك. تُستخدم البيانات لأغراض البحث العلمي فقط.','Participation is voluntary. We do not ask for your company name or your name. Data is used for research purposes only.')}</div>
+    ${qWrap('Consent','أوافق على المشاركة في هذه الدراسة طواعية.','I agree to participate in this study voluntarily.',
+      `<div class="opts">${radio('Consent','Yes','نعم','Yes')}${radio('Consent','No','لا','No')}</div>`)}
+    ${navBtns('ابدأ','Start',false)}`},
+
+  usage:{label:['مرحلة الاستبيان','Survey phase'], html:`
+    ${badge('gen','سؤال تمهيدي','Screening question')}
+    <h2>${T('هل استخدمت منصة ذكاء الأعمال (الموقع) بالفعل؟','Have you already used the BI platform (website)?')}</h2>
+    <p style="color:var(--muted);font-size:14px">${T('على حسب إجابتك سيظهر لك الاستبيان المناسب: استبيان <b>ما قبل</b> الاستخدام أو استبيان <b>ما بعد</b> الاستخدام.','Based on your answer you will see the right form: the <b>pre-use</b> survey or the <b>post-use</b> survey.')}</p>
+    <div class="q" data-q="Phase" data-req="1">
+      <div class="choice-big">
+        <label class="opt pre"><input type="radio" name="Phase" value="Before"><span><span class="ico">🗂️</span>${T('لا، لم أستخدمه بعد','No, not yet')}<small>${T('استبيان ما قبل الاستخدام','Pre-Survey (Before)')}</small></span></label>
+        <label class="opt post"><input type="radio" name="Phase" value="After"><span><span class="ico">📊</span>${T('نعم، استخدمته','Yes, I have')}<small>${T('استبيان ما بعد الاستخدام','Post-Survey (After)')}</small></span></label>
+      </div>
+      <span class="msg">${T('من فضلك اختر إجابة','Please choose one')}</span>
+    </div>
+    ${navBtns()}`},
+
+  preA:{label:['البيانات التعريفية','Profile information'], html:`
+    ${badge('pre','الاستبيان الأول — قبل الاستخدام · القسم A','Pre-Survey · Section A')}
+    <h2>${T('البيانات التعريفية','Participant & Company Information')}</h2>
+    <div class="note">${T('أجب عن عبارات المقياس بعد تنفيذ المهام بالطريقة الحالية وقبل استخدام المنصة.','Answer the scale items after completing the tasks with your current method and before using the platform.')}</div>
+    <div class="q" data-q="ID" data-req="1">
+      <span class="t"><span class="code">ID</span>${T('كود المشارك الخاص بك','Your participant code')}</span>
+      <div class="codebox"><span class="val" id="preCodeView">———</span>
+        <button type="button" class="btn ghost" data-copy>${T('نسخ الكود','Copy code')}</button></div>
+      <input type="hidden" name="ID" id="preCode">
+      <div class="note" style="margin-top:6px">${T('🔑 احتفظ بالكود ده (صوّره أو انسخه). الكود ده زي كلمة المرور: من غيره مش هتقدر تجاوب استبيان ما بعد تجربة الموقع.','🔑 Keep this code (screenshot or copy it). It works like a password: without it you cannot answer the post-use survey after trying the website.')}</div>
+    </div>
+    ${qWrap('FS1','ما حجم شركتك؟','What is the size of your company?',
+      `<div class="opts">${radio('FS1','Small','صغيرة','Small')}${radio('FS1','Medium','متوسطة','Medium')}${radio('FS1','Unsure','غير متأكد','Unsure')}${radio('FS1','Other','أخرى','Other')}</div>`)}
+    ${qWrap('FS2','كم عدد العاملين بالشركة؟','How many employees does your company have?',
+      `<div class="inline"><input type="number" min="0" name="FS2" ${ph('العدد','Number')}><label class="chk"><input type="checkbox" data-unknown="FS2"> ${T('غير معروف','Unknown')}</label></div>`)}
+    ${qWrap('FS3','ما حجم الإيرادات السنوية لشركتك؟ (بالجنيه المصري)','What is your company’s annual turnover? (EGP)',
+      `<div class="inline"><select name="FS3">
+          <option value="" data-o-ar="— اختر النطاق —" data-o-en="— Select range —">— اختر النطاق —</option>
+          ${opt('أقل من 1 مليون جنيه','Less than 1 million EGP')}
+          ${opt('من 1 إلى أقل من 10 ملايين جنيه','1 to less than 10 million EGP')}
+          ${opt('من 10 إلى أقل من 50 مليون جنيه','10 to less than 50 million EGP')}
+          ${opt('من 50 إلى أقل من 200 مليون جنيه','50 to less than 200 million EGP')}
+          ${opt('200 مليون جنيه فأكثر','200 million EGP or more')}
+        </select><label class="chk"><input type="checkbox" data-unknown="FS3"> ${T('غير معروف / أفضل عدم الإجابة','Unknown / Prefer not to say')}</label></div>`)}
+    ${qWrap('A2','ما قطاع النشاط؟','What is your business sector?',
+      `<div class="opts">${radio('A2','Retail/Trade','تجارة / تجزئة','Retail / Trade')}${radio('A2','Manufacturing','صناعة','Manufacturing')}${radio('A2','Services','خدمات','Services')}${radio('A2','Other','أخرى','Other')}</div>
+       <div class="inline other" data-other="A2" style="display:none"><input type="text" name="A2_other" ${ph('حدد','Specify')}></div>`)}
+    ${qWrap('A3','ما وظيفتك؟','What is your job position?',
+      `<div class="opts">${radio('A3','Owner','صاحب الشركة','Owner')}${radio('A3','Manager','مدير','Manager')}${radio('A3','Analyst','محلل','Analyst')}${radio('A3','Other','أخرى','Other')}</div>
+       <div class="inline other" data-other="A3" style="display:none"><input type="text" name="A3_other" ${ph('حدد','Specify')}></div>`)}
+    ${qWrap('A4','كم عدد سنوات خبرتك المهنية؟','How many years of professional experience do you have?',
+      `<input type="number" min="0" max="70" name="A4" ${ph('عدد السنوات','Years')}>`)}
+    ${qWrap('A5','ما الأدوات التي تستخدمها حاليًا لتحليل البيانات؟ (اختيارات متعددة)','What tools do you currently use for business data analysis? (Select all that apply.)',
+      `<div class="opts">${check('A5','Paper reports','تقارير ورقية','Paper reports')}${check('A5','Excel','Excel','Excel')}${check('A5','Power BI','Power BI','Power BI')}${check('A5','ERP','ERP','ERP')}${check('A5','Other','أخرى','Other')}</div>
+       <div class="inline other" data-other="A5" style="display:none"><input type="text" name="A5_other" ${ph('حدد','Specify')}></div>`)}
+    ${qWrap('A6','منذ كم سنة بدأ نشاط الشركة؟','How many years has your company been operating?',
+      `<div class="inline"><input type="number" min="0" max="200" name="A6" ${ph('عدد السنوات','Years')}><label class="chk"><input type="checkbox" data-unknown="A6"> ${T('غير معروف','Unknown')}</label></div>`)}
+    ${navBtns()}`},
+
+  preBC:{label:['عرض البيانات والمؤشرات','Dashboards & KPIs'], html:`
+    ${badge('pre','الاستبيان الأول — قبل الاستخدام · القسمان B–C','Pre-Survey · Sections B–C')}
+    <h2>${T('عرض البيانات والمؤشرات','Dashboards & KPIs')}</h2>
+    ${instruction('pre')}${legend()}${likertGroup('DV')}${likertGroup('KPI')}${navBtns()}`},
+
+  preDE:{label:['التحليل واتخاذ القرار','Analysis & decision-making'], html:`
+    ${badge('pre','الاستبيان الأول — قبل الاستخدام · القسمان D–E','Pre-Survey · Sections D–E')}
+    <h2>${T('التحليل واتخاذ القرار','Performance Analysis & Decision-Making')}</h2>
+    ${instruction('pre')}${legend()}${likertGroup('PA')}${likertGroup('SD')}${navBtns('إرسال الاستبيان ✓','Submit ✓')}`},
+
+  postID:{label:['كود المشارك','Participant ID'], html:`
+    ${badge('post','الاستبيان الثاني — بعد الاستخدام','Post-Survey')}
+    <h2>${T('كود المشارك','Participant ID')}</h2>
+    <div class="note">${T('اكتب <b>الكود</b> اللي ظهرلك في آخر استبيان ما قبل الاستخدام (زي BI-7K4QX2). الكود ده زي كلمة المرور، ومن غيره مش هتقدر تكمل.','Enter the <b>code</b> you received at the end of the pre-use survey (e.g. BI-7K4QX2). It works like a password; you cannot continue without it.')}</div>
+    ${qWrap('ID','كود المشارك','Participant code',
+      `<input type="text" name="ID" placeholder="BI-XXXXXX" maxlength="20" style="direction:ltr;text-align:left;font-family:ui-monospace,Consolas,monospace;font-size:18px;letter-spacing:2px;text-transform:uppercase">`)}
+    <div class="id-err" id="postIdErr"></div>
+    ${navBtns()}`},
+
+  postBC:{label:['عرض البيانات والمؤشرات','Dashboards & KPIs'], html:`
+    ${badge('post','الاستبيان الثاني — بعد الاستخدام · القسمان B–C','Post-Survey · Sections B–C')}
+    <h2>${T('عرض البيانات والمؤشرات','Dashboards & KPIs')}</h2>
+    ${instruction('post')}${legend()}${likertGroup('DV')}${likertGroup('KPI')}${navBtns()}`},
+
+  postDE:{label:['التحليل واتخاذ القرار','Analysis & decision-making'], html:`
+    ${badge('post','الاستبيان الثاني — بعد الاستخدام · القسمان D–E','Post-Survey · Sections D–E')}
+    <h2>${T('التحليل واتخاذ القرار','Performance Analysis & Decision-Making')}</h2>
+    ${instruction('post')}${legend()}${likertGroup('PA')}${likertGroup('SD')}${navBtns()}`},
+
+  postF:{label:['تقييم الموقع','Website evaluation'], html:`
+    ${badge('post','الاستبيان الثاني — بعد الاستخدام · القسم F','Post-Survey · Section F')}
+    <h2>${T('تقييم الموقع','Website Evaluation')}</h2>
+    <div class="note">${T('هذا القسم يقيّم المنصة بعد الاستخدام فقط ولا يدخل في مقارنة قبل وبعد. إذا لم تستخدم مساعد الذكاء الاصطناعي (AI Agent) اختر <b>NA</b> في WE4.','This section evaluates the platform after use only and is not part of the before/after comparison. If you did not use the AI Agent, choose <b>NA</b> for WE4.')}</div>
+    ${legend()}${likertGroup('WE')}
+    ${qWrap('WE8','ما التحسينات التي تقترح إضافتها إلى منصة ذكاء الأعمال؟ (اختياري)','What improvements would you suggest for the BI platform? (optional)',
+      `<textarea name="WE8" ${ph('اكتب اقتراحاتك هنا…','Write your suggestions…')}></textarea>`, false)}
+    ${navBtns('إرسال الاستبيان ✓','Submit ✓')}`},
+
+  done:{label:['تم','Done'], html:`
+    <div class="center">
+      <div class="done-ico">✓</div>
+      <h2>${T('شكرًا لمشاركتك!','Thank you for participating!')}</h2>
+      <p id="doneMsg" style="color:var(--muted)"></p>
+      <div id="tryBox" style="display:none;margin:18px 0 22px">
+        <a class="btn primary" id="tryBtn" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none;font-size:17px;padding:14px 34px">🚀 ${T('جرّب السيستم','Try the system')}</a>
+        <p style="color:var(--muted);font-size:13.5px;margin:12px 0 8px">${T('بعد ما تخلّص تجربة المنصة، ارجع هنا ودوس الزرار ده عشان تجاوب استبيان ما بعد الاستخدام بنفس الكود:','When you finish trying the platform, come back and press this button to answer the post-use survey with the same ID:')}</p>
+        <button type="button" class="btn ghost" id="goPost">📊 ${T('جرّبت السيستم — ابدأ استبيان ما بعد الاستخدام','I tried it — start the post-use survey')}</button>
+      </div>
+      <button type="button" class="btn ghost" id="newResp">${T('إجابة جديدة لمشارك آخر','New response for another participant')}</button>
+    </div>`},
+
+  stopped:{label:['تم','Done'], html:`
+    <div class="center">
+      <div class="done-ico stop-ico">✕</div>
+      <h2>${T('شكرًا لوقتك','Thank you for your time')}</h2>
+      <p style="color:var(--muted)">${T('لم تتم الموافقة على المشاركة، لذلك لن يتم تسجيل أي بيانات.','No consent was given, so no data will be recorded.')}</p>
+      <button type="button" class="btn ghost" data-restart>${T('الرجوع للبداية','Back to start')}</button>
+    </div>`},
+
+  admin:{label:['لوحة الباحث','Researcher panel'], html:`<div class="admin" id="adminBox"></div>`}
+};
+const FLOWS = {
+  Before:['consent','usage','preA','preBC','preDE'],
+  After: ['consent','usage','postID','postBC','postDE','postF']
+};
+document.getElementById('steps').innerHTML = Object.entries(STEPS).map(([k,s])=>`<section class="card step" data-step="${k}">${s.html}</section>`).join('');
+
+/* =================================================================
+   التنقل والتحقق
+   ================================================================= */
+let current = 'consent';
+const form = document.getElementById('survey');
+const getPhase = () => (form.querySelector('[name=Phase]:checked')||{}).value || null;
+const flow = () => FLOWS[getPhase()] || ['consent','usage'];
+
+function updateProgress(){
+  const p = document.getElementById('progress');
+  const f = flow(); const idx = f.indexOf(current);
+  if (idx<0){ p.style.display='none'; return; }
+  p.style.display='block';
+  const total = getPhase() ? f.length : 5;
+  const pct = Math.round(idx/total*100);
+  document.getElementById('progBar').style.width = pct+'%';
+  document.getElementById('progPct').textContent = pct+'%';
+  const phs = getPhase()==='Before' ? tr(' · قبل الاستخدام',' · Before use') : getPhase()==='After' ? tr(' · بعد الاستخدام',' · After use') : '';
+  const lbl = STEPS[current].label;
+  const lab = document.getElementById('progLabel');
+  lab.textContent = tr(`الخطوة ${idx+1} من ${total} — ${lbl[0]}`, `Step ${idx+1} of ${total} — ${lbl[1]}`) + phs;
+  if (getPhase()==='Before' && preCode && FLOWS.Before.indexOf(current)>=2){
+    const c = document.createElement('span'); c.className='code-chip'; c.textContent = preCode;
+    lab.append(' · '+tr('كودك:','Your code:')+' ', c);
+  }
+}
+function show(key){
+  current = key;
+  document.querySelectorAll('.step').forEach(s=>s.classList.toggle('active', s.dataset.step===key));
+  updateProgress();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function validate(stepKey){
+  const sec = document.querySelector(`[data-step="${stepKey}"]`);
+  let firstBad = null;
+  sec.querySelectorAll('.q[data-req]').forEach(q=>{
+    let ok = true;
+    const radios = q.querySelectorAll('input[type=radio]');
+    const checks = q.querySelectorAll('.opts input[type=checkbox]');
+    const unk = q.querySelector('[data-unknown]');
+    const txt = q.querySelector('input[type=text]:not([name$=_other]),input[type=number],select');
+    if (radios.length) ok = !!q.querySelector('input[type=radio]:checked');
+    else if (checks.length) ok = !!q.querySelector('.opts input[type=checkbox]:checked');
+    else if (txt) ok = (unk && unk.checked) || txt.value.trim()!=='';
+    if (ok && q.dataset.q==='ID') ok = /^[A-Za-z0-9_\-]{2,20}$/.test(q.querySelector('[name=ID]').value.trim());
+    const oth = q.querySelector('.other');
+    if (ok && oth && oth.style.display!=='none') ok = oth.querySelector('input').value.trim()!=='';
+    q.classList.toggle('err', !ok);
+    if (!ok && !firstBad) firstBad = q;
+  });
+  if (firstBad){ firstBad.scrollIntoView({behavior:'smooth',block:'center'}); toast(tr('في أسئلة لم تتم الإجابة عليها','Some questions are unanswered')); }
+  return !firstBad;
+}
+form.addEventListener('click', e=>{
+  if (e.target.closest('[data-next]')){
+    if (!validate(current)) return;
+    if (current==='consent' && form.querySelector('[name=Consent]:checked').value==='No'){ show('stopped'); return; }
+    const f = flow(); const i = f.indexOf(current);
+    if (i === f.length-1){ submit(); return; }
+    if (current==='postID'){ verifyPost(); return; }
+    if (f[i+1]==='preA' && !preCode) assignCode();
+    show(f[i+1]);
+  }
+  if (e.target.closest('[data-copy]')) copyCode();
+  if (e.target.closest('[data-back]')){ const f=flow(); const i=f.indexOf(current); if (i>0) show(f[i-1]); }
+  if (e.target.closest('#goPost')){ startPost(lastPreID); return; }
+  if (e.target.closest('[data-restart]') || e.target.closest('#newResp')) resetForm();
+});
+form.addEventListener('change', e=>{
+  const q = e.target.closest('.q'); if (q) q.classList.remove('err');
+  ['A2','A3','A5'].forEach(code=>{
+    const box = form.querySelector(`.other[data-other="${code}"]`);
+    const sel = form.querySelector(`[name=${code}][value=Other]`);
+    if (box) box.style.display = sel && sel.checked ? 'flex' : 'none';
+  });
+  if (e.target.matches('[data-unknown]')){
+    const f = form.querySelector(`[name=${e.target.dataset.unknown}]`);
+    f.disabled = e.target.checked; if (e.target.checked) f.value='';
+  }
+});
+document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.lang)));
+
+/* =================================================================
+   جمع الإجابات وحفظها
+   ================================================================= */
+function val(name){ const el = form.querySelector(`[name="${name}"]:checked`) || form.querySelector(`[name="${name}"]:not([type=radio]):not([type=checkbox])`); return el ? (el.value||'').trim() : ''; }
+const idVal = stepKey => document.querySelector(`[data-step="${stepKey}"] [name=ID]`).value.trim().toUpperCase();
+const unk = name => { const c = form.querySelector(`[data-unknown="${name}"]`); return c && c.checked; };
+const mean = arr => +(arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(4);
+
+function collect(){
+  const phase = getPhase();
+  const r = { Timestamp:new Date().toISOString(), Phase:phase, Time: phase==='After'?1:0, Consent:'Yes', Lang:LANG };
+  if (phase==='Before'){
+    r.ID = idVal('preA');
+    r.FS1 = val('FS1');
+    r.FS = r.FS1==='Small'?0 : r.FS1==='Medium'?1 : '';
+    r.FS2 = unk('FS2') ? 'Unknown' : val('FS2');
+    r.FS3 = unk('FS3') ? 'Unknown / Prefer not to say' : val('FS3');
+    r.A2 = val('A2')==='Other' ? 'Other: '+val('A2_other') : val('A2');
+    r.A3 = val('A3')==='Other' ? 'Other: '+val('A3_other') : val('A3');
+    r.A4 = val('A4');
+    r.A5 = [...form.querySelectorAll('[name=A5]:checked')].map(c=>c.value==='Other'?'Other: '+val('A5_other'):c.value).join('; ');
+    r.A6 = unk('A6') ? 'Unknown' : val('A6');
+  } else r.ID = idVal('postID');
+  (phase==='Before'?['preBC','preDE']:['postBC','postDE','postF']).forEach(k=>{
+    document.querySelectorAll(`[data-step="${k}"] .lik`).forEach(l=>{ const c=l.querySelector('input:checked'); if (c) r[c.name]=c.value; });
+  });
+  if (phase==='After') r.WE8 = form.querySelector('[name=WE8]').value.trim();
+  CORE.forEach(s=>{
+    const nums = allCodes(s).map(c=>r[c]).filter(v=>/^[1-5]$/.test(v)).map(Number);
+    r[(s==='SD'?'SDME':s)+'_mean'] = nums.length===allCodes(s).length ? mean(nums) : '';  // NA = Missing
+  });
+  if (phase==='After'){ const n = allCodes('WE').map(c=>r[c]).filter(v=>/^[1-5]$/.test(v)).map(Number); r.WE_mean = n.length?mean(n):''; }
+  return r;
+}
+const load = () => { try{ return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]; }catch(e){ return []; } };
+const save = arr => { try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); }catch(e){} };
+
+/* ======== كود المشارك ======== */
+let preCode = '';
+const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';           // من غير الحروف اللي بتتلخبط (0/O, 1/I/L)
+function randCode(){
+  const a = new Uint32Array(6); crypto.getRandomValues(a);
+  return 'BI-' + [...a].map(n=>ALPH[n % ALPH.length]).join('');
+}
+async function checkRemote(id){
+  if (!SHEET_ENDPOINT) return null;
+  try{
+    const r = await fetch(SHEET_ENDPOINT + '?id=' + encodeURIComponent(id), {cache:'no-store'});
+    const j = await r.json();
+    return (typeof j.pre === 'boolean') ? j : null;
+  }catch(e){ return null; }
+}
+const localHas = (id, phase) => load().some(r=>r.ID===id && r.Phase===phase);
+function setPreCode(c){
+  preCode = c;
+  document.getElementById('preCode').value = c;
+  document.getElementById('preCodeView').textContent = c;
+  updateProgress();
+}
+async function assignCode(){
+  let c = randCode();
+  while (localHas(c,'Before')) c = randCode();
+  setPreCode(c);
+  // تأكيد إنه مش مستخدم قبل كده في الشيت
+  for (let k=0; k<3; k++){
+    const res = await checkRemote(preCode);
+    if (!res || !res.pre) break;
+    let n = randCode(); while (localHas(n,'Before')) n = randCode();
+    setPreCode(n);
+  }
+}
+function copyCode(){
+  const c = preCode || lastPreID;
+  (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(
+    ()=>toast(tr('تم نسخ الكود','Code copied')),
+    ()=>toast(tr('انسخ الكود يدويًا: ','Copy the code manually: ')+c));
+}
+async function verifyPost(){
+  const inp = document.querySelector('[data-step=postID] [name=ID]');
+  const box = document.getElementById('postIdErr');
+  const btn = document.querySelector('[data-step=postID] [data-next]');
+  const id = inp.value.trim().toUpperCase(); inp.value = id;
+  const fail = (ar,en) => { box.innerHTML = T(ar,en); box.style.display='block'; inp.focus(); };
+  box.style.display='none'; btn.disabled = true;
+  const res = await checkRemote(id);
+  btn.disabled = false;
+  let pre, post;
+  if (res){ pre = res.pre || localHas(id,'Before'); post = res.post || localHas(id,'After'); }
+  else if (localHas(id,'Before')){ pre = true; post = localHas(id,'After'); }
+  else return fail('تعذر التحقق من الكود الآن. اتأكد إنك متصل بالإنترنت وجرب تاني.','Could not verify the code right now. Check your internet connection and try again.');
+  if (!pre)  return fail('❌ الكود غير صحيح. اكتب الكود اللي ظهرلك في آخر استبيان ما قبل الاستخدام.','❌ Invalid code. Enter the code you received at the end of the pre-use survey.');
+  if (post)  return fail('⚠️ الكود ده اتجاوب بيه استبيان ما بعد الاستخدام قبل كده.','⚠️ This code has already been used for the post-use survey.');
+  show('postBC');
+}
+
+async function submit(){
+  const btn = document.querySelector(`[data-step="${current}"] [data-next]`);
+  btn.disabled = true;
+  const r = collect();
+  const all = load(); all.push(r); save(all);
+  let sent = false;
+  if (SHEET_ENDPOINT){
+    try{ await fetch(SHEET_ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(r)}); sent = true; }catch(e){}
+  }
+  const pre = r.Phase==='Before';
+  document.getElementById('doneMsg').innerHTML =
+    T(`تم تسجيل استبيان <b>${pre?'ما قبل الاستخدام':'ما بعد الاستخدام'}</b> للمشارك <b dir="ltr">${esc(r.ID)}</b>.`,
+      `Your <b>${pre?'pre-use':'post-use'}</b> survey for participant <b>${esc(r.ID)}</b> has been recorded.`) +
+    (pre ? `<div class="codebox"><span class="val">${esc(r.ID)}</span><button type="button" class="btn ghost" data-copy>${T('نسخ الكود','Copy code')}</button></div>`
+         + T('🔑 ده كودك، احتفظ بيه (صوّره أو انسخه). هتحتاجه عشان تجاوب استبيان ما بعد تجربة الموقع.','🔑 This is your code — keep it (screenshot or copy). You will need it to answer the post-use survey after trying the website.') : '') +
+    (SHEET_ENDPOINT && !sent ? '<br><span style="color:var(--warn)">'+T('تعذر الإرسال للسيرفر — الإجابة محفوظة على هذا الجهاز.','Could not reach the server — the response is saved on this device.')+'</span>' : '');
+  document.getElementById('tryBox').style.display = pre ? 'block' : 'none';
+  document.getElementById('tryBtn').href = WEBSITE_URL;
+  lastPreID = pre ? r.ID : '';
+  btn.disabled = false;
+  show('done');
+}
+let lastPreID = '';
+function startPost(id){
+  resetForm();
+  form.querySelector('[data-step=consent] [name=Consent][value=Yes]').checked = true;
+  form.querySelector('[name=Phase][value=After]').checked = true;
+  document.querySelector('[data-step=postID] [name=ID]').value = id;
+  show('postID');
+}
+function resetForm(){
+  form.reset();
+  preCode = ''; document.getElementById('preCodeView').textContent = '———';
+  document.getElementById('postIdErr').style.display = 'none';
+  form.querySelectorAll('.err').forEach(q=>q.classList.remove('err'));
+  form.querySelectorAll('.other').forEach(o=>o.style.display='none');
+  form.querySelectorAll('input:disabled,select:disabled').forEach(i=>i.disabled=false);
+  setLang(LANG); show('consent');
+}
+
+/* =================================================================
+   لوحة الباحث: تصدير CSV بنفس ترتيب أعمدة الدليل
+   ================================================================= */
+function toCSV(rows, cols){
+  const q = v => { v = v===undefined||v===null ? '' : String(v); return /[",\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+  return '\uFEFF' + [cols.join(','), ...rows.map(r=>cols.map(c=>q(r[c])).join(','))].join('\n');
+}
+function download(name, text, type='text/csv;charset=utf-8'){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text],{type})); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+const RAW_COLS = ['Timestamp','ID','Phase','Time','Consent','Lang','FS','FS1','FS2','FS3','A2','A3','A4','A5','A6',
+  ...CORE.flatMap(allCodes), ...allCodes('WE'), 'WE8','DV_mean','KPI_mean','PA_mean','SDME_mean','WE_mean'];
+function mergedRows(all){
+  const pre = {}, post = {};
+  all.forEach(r=>{ (r.Phase==='Before'?pre:post)[r.ID] = r; });
+  return [...new Set([...Object.keys(pre), ...Object.keys(post)])].sort().map(id=>{
+    const b = pre[id]||{}, a = post[id]||{};
+    const row = { ID:id, FS: b.FS!==undefined ? b.FS : '' };
+    const ok = v => /^[1-5]$/.test(v||'') ? v : '';
+    CORE.forEach(s=>allCodes(s).forEach(c=>row[c+'_B']=ok(b[c])));
+    CORE.forEach(s=>allCodes(s).forEach(c=>row[c+'_A']=ok(a[c])));
+    row.SDME_B = b.SDME_mean ?? ''; row.SDME_A = a.SDME_mean ?? '';
+    row.Gain = (row.SDME_B!=='' && row.SDME_A!=='') ? +(row.SDME_A-row.SDME_B).toFixed(4) : '';
+    ['DV','KPI','PA'].forEach(s=>{ row[s+'_B']=b[s+'_mean']??''; row[s+'_A']=a[s+'_mean']??''; });
+    allCodes('WE').forEach(c=>row[c]=ok(a[c]));
+    row.WE8=a.WE8||''; ['FS1','FS2','FS3','A2','A3','A4','A5','A6'].forEach(k=>row[k]=b[k]||'');
+    row.Has_Pre = b.ID?1:0; row.Has_Post = a.ID?1:0;
+    return row;
+  });
+}
+const MERGED_COLS = ['ID','FS',
+  ...CORE.flatMap(s=>allCodes(s).map(c=>c+'_B')), ...CORE.flatMap(s=>allCodes(s).map(c=>c+'_A')),
+  'SDME_B','SDME_A','Gain','DV_B','DV_A','KPI_B','KPI_A','PA_B','PA_A',
+  ...allCodes('WE'),'WE8','FS1','FS2','FS3','A2','A3','A4','A5','A6','Has_Pre','Has_Post'];
+
+function renderAdmin(){
+  const all = load();
+  const nPre = all.filter(r=>r.Phase==='Before').length, nPost = all.filter(r=>r.Phase==='After').length;
+  const m = mergedRows(all); const paired = m.filter(r=>r.Has_Pre&&r.Has_Post).length;
+  const dup = {}; all.forEach(r=>{ const k=r.ID+' — '+r.Phase; dup[k]=(dup[k]||0)+1; });
+  const dups = Object.keys(dup).filter(k=>dup[k]>1);
+  const f2 = v => v===''?'':(+v).toFixed(2);
+  document.getElementById('adminBox').innerHTML = `
+    ${badge('gen','للباحث فقط','Researcher only')}
+    <h2>${T('لوحة الباحث','Researcher Panel')}</h2>
+    ${SHEET_ENDPOINT ? '' : `<div class="note" style="border-color:var(--warn);background:#fef2f2">${T('الاستبيان غير مربوط بـ Google Sheets، فالأرقام هنا للإجابات اللي اتعملت على <b>الجهاز ده بس</b>.','Not connected to Google Sheets — figures here cover responses made on <b>this device only</b>.')}</div>`}
+    <div class="stats">
+      <div class="stat"><b>${nPre}</b>${T('قبل الاستخدام','Before')}</div>
+      <div class="stat"><b>${nPost}</b>${T('بعد الاستخدام','After')}</div>
+      <div class="stat"><b>${paired}</b>${T('مكتملين (قبل + بعد)','Paired (before + after)')}</div>
+    </div>
+    ${dups.length?`<div class="note" style="border-color:var(--warn);background:#fef2f2">${T('أكواد مكررة (يُعتمد آخر إدخال في الملف المدمج):','Duplicate IDs (latest entry used in merged file):')} <span dir="ltr">${esc(dups.join(' , '))}</span></div>`:''}
+    <div class="note">${T('الملف المدمج مرتب مثل جدول الدليل: ID, FS, DV1_B…SD6_B, DV1_A…SD6_A, SDME_B, SDME_A, Gain. الـ NA = خلية فارغة (Missing)، والمتوسط يُحسب فقط عند اكتمال كل عبارات المقياس.','Merged file follows the guide layout: ID, FS, DV1_B…SD6_B, DV1_A…SD6_A, SDME_B, SDME_A, Gain. NA = empty cell (Missing); scale means are computed only when all items are answered.')}</div>
+    <div class="btns">
+      <button type="button" class="btn primary" id="dlMerged">${T('تنزيل الملف المدمج (CSV)','Download merged file (CSV)')}</button>
+      <button type="button" class="btn ghost" id="dlRaw">${T('الإجابات الخام (CSV)','Raw responses (CSV)')}</button>
+      <button type="button" class="btn ghost" id="dlJson">${T('نسخة احتياطية JSON','JSON backup')}</button>
+      <label class="btn ghost" style="display:inline-block">${T('استيراد JSON من جهاز آخر','Import JSON from another device')}<input type="file" id="impJson" accept=".json" hidden></label>
+      <button type="button" class="btn ghost" id="clearAll" style="color:var(--warn)">${T('مسح كل البيانات','Clear all data')}</button>
+      <button type="button" class="btn ghost" data-restart>${T('رجوع للاستبيان','Back to survey')}</button>
+    </div>
+    <div style="overflow:auto"><table><thead><tr><th>ID</th><th>FS</th><th>${T('قبل','Before')}</th><th>${T('بعد','After')}</th><th>SDME_B</th><th>SDME_A</th><th>Gain</th></tr></thead>
+    <tbody>${m.map(r=>`<tr><td dir="ltr">${esc(r.ID)}</td><td>${r.FS}</td><td>${r.Has_Pre?'✓':'—'}</td><td>${r.Has_Post?'✓':'—'}</td><td>${f2(r.SDME_B)}</td><td>${f2(r.SDME_A)}</td><td>${f2(r.Gain)}</td></tr>`).join('') || `<tr><td colspan="7">${T('لا توجد إجابات بعد','No responses yet')}</td></tr>`}</tbody></table></div>`;
+  const stamp = new Date().toISOString().slice(0,10);
+  document.getElementById('dlMerged').onclick = ()=>download(`BI_SME_merged_${stamp}.csv`, toCSV(m, MERGED_COLS));
+  document.getElementById('dlRaw').onclick = ()=>download(`BI_SME_raw_${stamp}.csv`, toCSV(all, RAW_COLS));
+  document.getElementById('dlJson').onclick = ()=>download(`BI_SME_backup_${stamp}.json`, JSON.stringify(all,null,1), 'application/json');
+  document.getElementById('impJson').onchange = e=>{
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then(t=>{
+      try{
+        const inc = JSON.parse(t), cur = load(), keys = new Set(cur.map(r=>r.Timestamp+r.ID+r.Phase));
+        let added = 0; inc.forEach(r=>{ if (!keys.has(r.Timestamp+r.ID+r.Phase)){ cur.push(r); added++; } });
+        save(cur); toast(tr(`تم استيراد ${added} إجابة`,`Imported ${added} responses`)); renderAdmin();
+      }catch(err){ toast(tr('الملف غير صالح','Invalid file')); }
+    });
+  };
+  document.getElementById('clearAll').onclick = ()=>{
+    if (prompt(tr('اكتب DELETE لتأكيد مسح كل الإجابات من هذا الجهاز','Type DELETE to confirm clearing all responses on this device'))==='DELETE'){ save([]); renderAdmin(); toast(tr('تم المسح','Cleared')); }
+  };
+}
+document.getElementById('openAdmin').addEventListener('click', e=>{
+  e.preventDefault();
+  if (prompt(tr('كود الباحث:','Researcher PIN:'))===ADMIN_PIN){ renderAdmin(); show('admin'); }
+});
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2600); }
+
+/* روابط مباشرة: ?phase=before | ?phase=after  و  ?lang=en | ?lang=ar */
+const qs = new URLSearchParams(location.search);
+const qp = (qs.get('phase')||'').toLowerCase();
+if (qp==='before'||qp==='after'){ const r=form.querySelector(`[name=Phase][value=${qp==='after'?'After':'Before'}]`); if (r) r.checked=true; }
+if (['ar','en'].includes(qs.get('lang'))) LANG = qs.get('lang');
+setLang(LANG);
+show('consent');
+</script>
+</body>
+</html>
